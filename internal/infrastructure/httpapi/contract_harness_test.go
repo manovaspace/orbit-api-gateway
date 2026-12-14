@@ -77,6 +77,7 @@ func newContractEnvWith(t *testing.T, cfg contractConfig, withJWKS bool) *contra
 	svc := application.NewService(application.Deps{
 		Auth:       client,
 		Orgs:       client,
+		OAuth:      client,
 		Signup:     client,
 		Flags:      fixedFlags{},
 		Limiter:    limiter,
@@ -86,7 +87,12 @@ func newContractEnvWith(t *testing.T, cfg contractConfig, withJWKS bool) *contra
 		Claims:     memory.NewClaims(),
 		Assets:     assets.New("openapi"),
 	})
-	srv := New(svc, Options{TrustProxy: cfg.trustProxy, TrustedProxies: cfg.trustedProxies, JWTSecret: "contract-secret"})
+	srv := New(svc, Options{
+		TrustProxy:     cfg.trustProxy,
+		TrustedProxies: cfg.trustedProxies,
+		JWTSecret:      "contract-secret",
+		OAuthIssuer:    "https://auth.falak.demo.manova.space",
+	})
 
 	if withJWKS {
 		key, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -217,6 +223,7 @@ type contractUpstream struct {
 	authv1.UnimplementedAuthServiceServer
 	authv1.UnimplementedOrgServiceServer
 	authv1.UnimplementedSignupServiceServer
+	authv1.UnimplementedOAuthServiceServer
 }
 
 func (contractUpstream) RequestOTP(_ context.Context, in *authv1.RequestOTPRequest) (*authv1.RequestOTPResponse, error) {
@@ -338,6 +345,7 @@ func startContractUpstream(t *testing.T) string {
 	authv1.RegisterAuthServiceServer(gs, contractUpstream{})
 	authv1.RegisterOrgServiceServer(gs, contractUpstream{})
 	authv1.RegisterSignupServiceServer(gs, contractUpstream{})
+	authv1.RegisterOAuthServiceServer(gs, contractUpstream{})
 	go func() { _ = gs.Serve(listener) }()
 	t.Cleanup(gs.Stop)
 	return listener.Addr().String()

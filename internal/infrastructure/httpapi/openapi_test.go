@@ -63,6 +63,13 @@ var platformOpenAPIRoutes = []struct {
 	{"post", "/api/v1/admin/challenge", "adminChallenge"},
 	{"post", "/api/v1/admin/verify", "adminVerify"},
 	{"post", "/api/v1/onboard/claim", "onboardClaim"},
+	{"get", "/.well-known/oauth-authorization-server", "oauthAuthorizationServerMetadata"},
+	{"post", "/oauth/token", "oauthTokenExchange"},
+	{"post", "/oauth/revoke", "oauthTokenRevoke"},
+	{"post", "/api/v1/oauth/clients/resolve", "oauthClientResolve"},
+	{"post", "/api/v1/oauth/codes", "oauthCodeCreate"},
+	{"get", "/api/v1/oauth/connections", "oauthConnectionsList"},
+	{"delete", "/api/v1/oauth/connections/{connection_id}", "oauthConnectionRevoke"},
 }
 
 type openAPIDoc struct {

@@ -18,6 +18,7 @@ type Deps struct {
 	StaffOrgs  domain.StaffOrgService
 	StaffUsers domain.StaffUserService
 	Accounts   domain.AccountService
+	OAuth      domain.OAuthService
 	Signup     domain.SignupService
 	Tenants    domain.TenantService
 	Invites    domain.InviteService
@@ -42,6 +43,7 @@ type Service struct {
 	staffOrgs  domain.StaffOrgService
 	staffUsers domain.StaffUserService
 	accounts   domain.AccountService
+	oauth      domain.OAuthService
 	signup     domain.SignupService
 	tenants    domain.TenantService
 	invites    domain.InviteService
@@ -70,6 +72,7 @@ func NewService(deps Deps) *Service {
 		staffOrgs:  deps.StaffOrgs,
 		staffUsers: deps.StaffUsers,
 		accounts:   deps.Accounts,
+		oauth:      deps.OAuth,
 		signup:     deps.Signup,
 		tenants:    deps.Tenants,
 		invites:    deps.Invites,
@@ -105,6 +108,9 @@ func (s *Service) HasStaffUsers() bool { return s.staffUsers != nil }
 // HasAccounts reports whether the account port is wired. The session sign-in
 // method routes exist only when it is.
 func (s *Service) HasAccounts() bool { return s.accounts != nil }
+
+// HasOAuth reports whether the upstream OAuth 2.1 port is wired.
+func (s *Service) HasOAuth() bool { return s.oauth != nil }
 
 // HasTenants reports whether the upstream tenant-resolution port is wired.
 func (s *Service) HasTenants() bool { return s.tenants != nil }

@@ -52,6 +52,10 @@ type Options struct {
 	StaffOIDC *staffoidc.Verifier
 	// StaffHS256Disabled refuses HS256 staff tokens (STAFF_HS256_ENABLED=false).
 	StaffHS256Disabled bool
+	// OAuthIssuer is the external base URL of the OAuth 2.1 Authorization Server
+	// (for example https://auth.falak.demo.manova.space). When non-empty,
+	// /.well-known/oauth-authorization-server is served.
+	OAuthIssuer string
 }
 
 // New builds the platform REST edge (auth + ownership + onboarding + OpenAPI).
@@ -91,6 +95,10 @@ func New(svc *application.Service, opts Options) *Server {
 		mux.HandleFunc("POST "+routeSessionGoogleLinkDone, h.wrapIP(routeSessionGoogleLinkDone, domain.OrgRouteIPLimit, h.completeGoogleLink))
 		mux.HandleFunc("DELETE "+routeSessionGoogle, h.wrapIP(routeSessionGoogle, domain.OrgRouteIPLimit, h.unlinkGoogle))
 		mux.HandleFunc("POST "+routeSessionRevokeAll, h.wrapIP(routeSessionRevokeAll, domain.OrgRouteIPLimit, h.revokeAllSessions))
+	}
+
+	if svc.HasOAuth() {
+		h.registerOAuthRoutes(mux, opts.OAuthIssuer)
 	}
 
 	// Username (bearer token required, per-IP budget shared with sign-up).

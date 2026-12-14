@@ -2884,6 +2884,95 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelope"
+  /.well-known/oauth-authorization-server:
+    get:
+      operationId: oauthAuthorizationServerMetadata
+      summary: RFC 8414 OAuth 2.1 Authorization Server Metadata
+      security: []
+      responses:
+        "200":
+          description: OAuth 2.1 server metadata
+          content:
+            application/json:
+              schema:
+                type: object
+  /oauth/token:
+    post:
+      operationId: oauthTokenExchange
+      summary: Exchange an OAuth 2.1 authorization code or refresh token
+      security: []
+      responses:
+        "200":
+          description: Access and refresh tokens issued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OAuthTokenResponse"
+        "400":
+          description: OAuth error (invalid_grant, invalid_request, invalid_scope, invalid_target)
+        "401":
+          description: Invalid OAuth client credentials
+  /oauth/revoke:
+    post:
+      operationId: oauthTokenRevoke
+      summary: Revoke an OAuth 2.1 refresh token and its delegated connection
+      security: []
+      responses:
+        "200":
+          description: Token revoked (or already unknown/revoked)
+        "401":
+          description: Invalid OAuth client credentials
+  /api/v1/oauth/clients/resolve:
+    post:
+      operationId: oauthClientResolve
+      summary: Resolve and validate an OAuth 2.1 client for consent UI
+      responses:
+        "200":
+          description: Resolved OAuth client metadata and normalized scopes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OAuthClientMetadata"
+  /api/v1/oauth/codes:
+    post:
+      operationId: oauthCodeCreate
+      summary: Issue an organization-scoped PKCE authorization code after consent
+      responses:
+        "200":
+          description: Single-use PKCE authorization code
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OAuthCodeResponse"
+  /api/v1/oauth/connections:
+    get:
+      operationId: oauthConnectionsList
+      summary: List active delegated OAuth connections in an organization
+      responses:
+        "200":
+          description: Active delegated OAuth connections
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OAuthConnectionList"
+  /api/v1/oauth/connections/{connection_id}:
+    delete:
+      operationId: oauthConnectionRevoke
+      summary: Revoke a delegated OAuth connection in an organization
+      parameters:
+        - name: connection_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Delegated connection revoked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RevokeResponse"
 components:
   securitySchemes:
     bearerAuth:
@@ -3699,3 +3788,90 @@ components:
         username:
           type: string
           description: The stored form, trimmed and lower case.
+    OAuthClientMetadata:
+      type: object
+      required: [client_id, client_name, redirect_uris, scopes, is_public, source]
+      properties:
+        client_id:
+          type: string
+        client_name:
+          type: string
+        redirect_uris:
+          type: array
+          items:
+            type: string
+        scopes:
+          type: array
+          items:
+            type: string
+        is_public:
+          type: boolean
+        source:
+          type: string
+    OAuthCodeResponse:
+      type: object
+      required: [code, connection_id, client_name, scopes, expires_at]
+      properties:
+        code:
+          type: string
+        connection_id:
+          type: string
+        client_name:
+          type: string
+        scopes:
+          type: array
+          items:
+            type: string
+        expires_at:
+          type: string
+          format: date-time
+    OAuthTokenResponse:
+      type: object
+      required: [access_token, refresh_token, token_type, expires_in, scope, resource]
+      properties:
+        access_token:
+          type: string
+        refresh_token:
+          type: string
+        token_type:
+          type: string
+        expires_in:
+          type: integer
+        scope:
+          type: string
+        resource:
+          type: string
+    OAuthConnection:
+      type: object
+      required: [id, user_id, org_id, client_id, client_name, resource, scopes, created_at]
+      properties:
+        id:
+          type: string
+        user_id:
+          type: string
+        org_id:
+          type: string
+        client_id:
+          type: string
+        client_name:
+          type: string
+        resource:
+          type: string
+        scopes:
+          type: array
+          items:
+            type: string
+        created_at:
+          type: string
+          format: date-time
+        last_used_at:
+          type: string
+          format: date-time
+    OAuthConnectionList:
+      type: object
+      required: [connections]
+      properties:
+        connections:
+          type: array
+          items:
+            $ref: "#/components/schemas/OAuthConnection"
