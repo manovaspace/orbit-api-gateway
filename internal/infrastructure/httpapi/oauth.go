@@ -41,7 +41,7 @@ func (h *handlers) oauthServerMetadata(issuer string) http.HandlerFunc {
 		"grant_types_supported":                 []string{"authorization_code", "refresh_token"},
 		"code_challenge_methods_supported":      []string{"S256"},
 		"token_endpoint_auth_methods_supported": []string{"none", "client_secret_post", "client_secret_basic"},
-		"scopes_supported":                      []string{"mcp:read"},
+		"scopes_supported":                      []string{"mcp:read", "mcp:write"},
 		"client_id_metadata_document_supported": true,
 	}
 	return func(w http.ResponseWriter, _ *http.Request) {
