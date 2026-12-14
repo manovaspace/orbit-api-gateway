@@ -31,6 +31,7 @@ type Client struct {
 	staff   authv1.StaffOrgServiceClient
 	users   authv1.StaffUserServiceClient
 	account authv1.AccountServiceClient
+	oauth   authv1.OAuthServiceClient
 	conn    *grpc.ClientConn
 
 	// StaffServiceToken is the shared secret orbit-auth checks on every staff
@@ -55,6 +56,7 @@ var (
 	_ domain.StaffOrgService     = (*Client)(nil)
 	_ domain.StaffUserService    = (*Client)(nil)
 	_ domain.AccountService      = (*Client)(nil)
+	_ domain.OAuthService        = (*Client)(nil)
 )
 
 // NewClient dials the upstream auth service. The caller closes the client.
@@ -74,6 +76,7 @@ func NewClient(addr string, opts ...grpc.DialOption) (*Client, error) {
 		staff:      authv1.NewStaffOrgServiceClient(conn),
 		users:      authv1.NewStaffUserServiceClient(conn),
 		account:    authv1.NewAccountServiceClient(conn),
+		oauth:      authv1.NewOAuthServiceClient(conn),
 		conn:       conn,
 		httpClient: &http.Client{Timeout: 5 * time.Second},
 	}, nil

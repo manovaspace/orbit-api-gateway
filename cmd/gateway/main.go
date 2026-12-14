@@ -81,6 +81,7 @@ func main() {
 		Google:     authClient,
 		Usernames:  authClient,
 		Accounts:   authClient,
+		OAuth:      authClient,
 		Flags:      authClient,
 		Limiter:    limiter,
 		Clock:      clock.New(),
@@ -117,6 +118,7 @@ func main() {
 		StaffSecret:        os.Getenv("STAFF_SECRET"),
 		StaffOIDC:          staffOIDC,
 		StaffHS256Disabled: strings.EqualFold(strings.TrimSpace(os.Getenv("STAFF_HS256_ENABLED")), "false"),
+		OAuthIssuer:        strings.TrimSpace(os.Getenv("OAUTH_ISSUER")),
 	})
 	if dir := os.Getenv("JWT_PUBLIC_KEYS_DIR"); dir != "" {
 		doc, err := jwks.Load(dir)
