@@ -1,0 +1,6 @@
+version: 1
+toolchains: [go]
+prepare:
+  - go mod download
+env:
+  - { schema: .env.schema.yaml, write: .env }
