@@ -77,7 +77,6 @@ type CodeGenerator interface {
 
 // Assets is the set of static documents the edge publishes byte for byte.
 type Assets interface {
-	InstallScript() []byte
 	OpenAPISpec() ([]byte, error)
 	Manifest() ([]byte, error)
 }

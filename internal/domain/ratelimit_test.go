@@ -38,7 +38,7 @@ func TestOTPRequestIdentifierPolicy(t *testing.T) {
 }
 
 func TestPolicyForUnpolicedClassIsZero(t *testing.T) {
-	for _, class := range []string{ClassOwnershipChallenge, ClassOwnershipVerify, ClassDevOnboardClaim, ClassAdminChallenge, ClassAdminVerify, ClassOnboardClaim, "unknown"} {
+	for _, class := range []string{"unpoliced_class", "unknown"} {
 		if got := PolicyFor(class); got != (Policy{}) {
 			t.Fatalf("PolicyFor(%q) = %+v, want the zero policy", class, got)
 		}

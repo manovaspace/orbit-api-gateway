@@ -563,8 +563,8 @@ func TestPublicInviteTokenInThePathRoutesNowhere(t *testing.T) {
 			t.Fatalf("POST %s = %d, want no route", path, got.Status)
 		}
 	}
-	if got := send(t, base, http.MethodGet, testPreviewPath, "", nil); got.Status != http.StatusNotFound {
-		t.Fatalf("GET preview = %d, want 404", got.Status)
+	if got := send(t, base, http.MethodGet, testPreviewPath, "", nil); got.Status != http.StatusMethodNotAllowed {
+		t.Fatalf("GET preview = %d, want 405", got.Status)
 	}
 }
 
@@ -736,16 +736,15 @@ func TestPublicInviteTokenNeverReachesLogsSpansOrLimiterKeys(t *testing.T) {
 	}
 }
 
-// Without the port the public routes are unregistered. POST answers 405 because
-// the installer's GET catch-all owns the path.
+// Without the port the public routes are unregistered and answer 404.
 func TestPublicInviteRoutesAreAbsentWithoutTheInvitePort(t *testing.T) {
 	base := newInviteTestServer(t, nil, nil, nil, nil)
 
-	if got := send(t, base, http.MethodPost, testPreviewPath, testPreviewBody, nil); got.Status != http.StatusMethodNotAllowed {
-		t.Fatalf("preview status = %d, want 405", got.Status)
+	if got := send(t, base, http.MethodPost, testPreviewPath, testPreviewBody, nil); got.Status != http.StatusNotFound {
+		t.Fatalf("preview status = %d, want 404", got.Status)
 	}
-	if got := send(t, base, http.MethodPost, testAcceptPath, testAcceptBody, nil); got.Status != http.StatusMethodNotAllowed {
-		t.Fatalf("accept status = %d, want 405", got.Status)
+	if got := send(t, base, http.MethodPost, testAcceptPath, testAcceptBody, nil); got.Status != http.StatusNotFound {
+		t.Fatalf("accept status = %d, want 404", got.Status)
 	}
 }
 

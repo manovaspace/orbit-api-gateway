@@ -109,49 +109,11 @@ type fakeCodes struct{ code string }
 
 func (c fakeCodes) NewCode() string { return c.code }
 
-// fakeChallenges is an in-memory challenge store with the same atomic
-// compare-and-remove semantics as the production adapter.
-type fakeChallenges struct{ items map[string]domain.Challenge }
-
-func newFakeChallenges() *fakeChallenges {
-	return &fakeChallenges{items: make(map[string]domain.Challenge)}
-}
-
-func (s *fakeChallenges) Save(_ context.Context, email string, challenge domain.Challenge) {
-	s.items[email] = challenge
-}
-
-func (s *fakeChallenges) Confirm(_ context.Context, email string, accept func(domain.Challenge) bool) (domain.Challenge, bool) {
-	challenge, ok := s.items[email]
-	if !ok || !accept(challenge) {
-		return domain.Challenge{}, false
-	}
-	delete(s.items, email)
-	return challenge, true
-}
-
-// fakeClaims is an in-memory claim cache.
-type fakeClaims struct{ items map[string]domain.ClaimResult }
-
-func newFakeClaims() *fakeClaims { return &fakeClaims{items: make(map[string]domain.ClaimResult)} }
-
-func (c *fakeClaims) Get(_ context.Context, key string) (domain.ClaimResult, bool) {
-	result, ok := c.items[key]
-	return result, ok
-}
-
-func (c *fakeClaims) Put(_ context.Context, key string, result domain.ClaimResult) {
-	c.items[key] = result
-}
-
 // fakeAssets is a static asset set.
 type fakeAssets struct {
-	script   []byte
 	specErr  error
 	manifest []byte
 }
-
-func (a fakeAssets) InstallScript() []byte { return a.script }
 
 func (a fakeAssets) OpenAPISpec() ([]byte, error) {
 	if a.specErr != nil {
@@ -163,26 +125,22 @@ func (a fakeAssets) OpenAPISpec() ([]byte, error) {
 func (a fakeAssets) Manifest() ([]byte, error) { return a.manifest, nil }
 
 // testService builds a service with every port faked.
-func testService(t *testing.T, mutate func(*Deps, *fakeAuth, *fakeLimiter)) (*Service, *fakeAuth, *fakeLimiter, *fakeChallenges, *fakeClaims) {
+func testService(t *testing.T, mutate func(*Deps, *fakeAuth, *fakeLimiter)) (*Service, *fakeAuth, *fakeLimiter) {
 	t.Helper()
 	auth := &fakeAuth{}
 	limiter := &fakeLimiter{decision: domain.Decision{Allowed: true, Limit: 5, Remaining: 4}}
-	challenges := newFakeChallenges()
-	claims := newFakeClaims()
 	deps := Deps{
-		Auth:       auth,
-		Flags:      fakeFlags{},
-		Limiter:    limiter,
-		Clock:      &fakeClock{now: testNow},
-		Codes:      fakeCodes{code: "123456"},
-		Challenges: challenges,
-		Claims:     claims,
-		Assets:     fakeAssets{script: []byte("#!/bin/sh\n"), manifest: []byte("{}\n")},
+		Auth:    auth,
+		Flags:   fakeFlags{},
+		Limiter: limiter,
+		Clock:   &fakeClock{now: testNow},
+		Codes:   fakeCodes{code: "123456"},
+		Assets:  fakeAssets{manifest: []byte("{}\n")},
 	}
 	if mutate != nil {
 		mutate(&deps, auth, limiter)
 	}
-	return NewService(deps), auth, limiter, challenges, claims
+	return NewService(deps), auth, limiter
 }
 
 var testNow = time.Date(2026, 11, 2, 10, 0, 0, 0, time.UTC)

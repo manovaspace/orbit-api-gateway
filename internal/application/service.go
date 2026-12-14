@@ -28,15 +28,12 @@ type Deps struct {
 	Limiter    domain.Limiter
 	Clock      domain.Clock
 	Codes      domain.CodeGenerator
-	Challenges domain.ChallengeStore
-	Claims     domain.ClaimCache
 	Assets     domain.Assets
 	Audit      domain.AuditStore
 	Logger     func(msg string, args ...any)
 }
 
-// Service orchestrates the auth, signup, organization, ownership and
-// onboarding use cases.
+// Service orchestrates the auth, signup, and organization use cases.
 type Service struct {
 	auth       domain.AuthService
 	orgs       domain.OrgService
@@ -53,8 +50,6 @@ type Service struct {
 	limiter    domain.Limiter
 	clock      domain.Clock
 	codes      domain.CodeGenerator
-	challenges domain.ChallengeStore
-	claims     domain.ClaimCache
 	assets     domain.Assets
 	audit      domain.AuditStore
 	logger     func(msg string, args ...any)
@@ -82,8 +77,6 @@ func NewService(deps Deps) *Service {
 		limiter:    deps.Limiter,
 		clock:      deps.Clock,
 		codes:      deps.Codes,
-		challenges: deps.Challenges,
-		claims:     deps.Claims,
 		assets:     deps.Assets,
 		audit:      deps.Audit,
 		logger:     logger,

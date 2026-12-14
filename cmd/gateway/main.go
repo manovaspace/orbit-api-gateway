@@ -86,8 +86,6 @@ func main() {
 		Limiter:    limiter,
 		Clock:      clock.New(),
 		Codes:      ids.New(),
-		Challenges: memory.NewChallenges(),
-		Claims:     memory.NewClaims(),
 		Assets:     assets.New("openapi"),
 		Audit:      memory.NewAuditStore(),
 		Logger:     func(msg string, args ...any) { log.Info(msg, args...) },

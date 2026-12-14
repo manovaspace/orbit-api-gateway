@@ -173,22 +173,6 @@ func New(svc *application.Service, opts Options) *Server {
 		}
 	}
 
-	// Canonical System & Infrastructure Plane (Platform Ownership).
-	mux.HandleFunc("POST /api/v1/system/ownership/challenge", wrap(domain.ClassOwnershipChallenge, h.challenge))
-	mux.HandleFunc("POST /api/v1/system/ownership/verify", wrap(domain.ClassOwnershipVerify, h.verifyChallenge))
-
-	// Canonical Developer Experience Plane (Workstation Provisioning).
-	mux.HandleFunc("POST /api/v1/dev/onboard/claim", wrap(domain.ClassDevOnboardClaim, h.claim))
-
-	// Backward-Compatible Aliases.
-	mux.HandleFunc("POST /api/v1/admin/challenge", wrap(domain.ClassAdminChallenge, h.challenge))
-	mux.HandleFunc("POST /api/v1/admin/verify", wrap(domain.ClassAdminVerify, h.verifyChallenge))
-	mux.HandleFunc("POST /api/v1/onboard/claim", wrap(domain.ClassOnboardClaim, h.claim))
-	mux.HandleFunc("POST /v1/onboard/claim", wrap(domain.ClassOnboardClaim, h.claim))
-
-	// Canonical Installer.
-	mux.HandleFunc("GET /", h.install)
-
 	registerOpenAPIRoutes(mux, svc)
 
 	server := newServer(observability.HTTPMiddleware(mux), mux)
