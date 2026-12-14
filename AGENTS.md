@@ -14,18 +14,18 @@ Status: `beta`.
 
 ## Architecture
 
-- `internal/domain` — the edge's types and ports: `AuthService`, `OrgService`, `SignupService`, `GoogleSignInService`, `UsernameService` (upstream orbit-auth), `Limiter`, `Clock`, `CodeGenerator`, `ChallengeStore`, `ClaimCache`, `Assets`. It imports no infrastructure package, HTTP framework, environment or proto.
-- `internal/application` — the auth, signup, organization, ownership, onboarding, static-asset and rate-limit use cases. It receives `application.Deps` and reads no environment variable.
-- `internal/infrastructure` — adapters: `httpapi` (Fiber v3 edge and health server), `auth` (orbit-auth gRPC), `ratelimit` (orbit-kit/ratelimiting memory/Redis), `memory` (challenge and claim stores), `assets` (embedded installer, OpenAPI artifacts), `jwks`, `clock`, `ids`.
+- `internal/domain` — the edge's types and ports: `AuthService`, `OrgService`, `SignupService`, `GoogleSignInService`, `UsernameService` (upstream orbit-auth), `Limiter`, `Clock`, `CodeGenerator`, `Assets`. It imports no infrastructure package, HTTP framework, environment or proto.
+- `internal/application` — the auth, signup, organization, static-asset and rate-limit use cases. It receives `application.Deps` and reads no environment variable.
+- `internal/infrastructure` — adapters: `httpapi` (Fiber v3 edge and health server), `auth` (orbit-auth gRPC), `ratelimit` (orbit-kit/ratelimiting memory/Redis), `memory` (audit store), `assets` (OpenAPI artifacts), `jwks`, `clock`, `ids`.
 - `cmd/gateway` — wiring only.
 - `.golangci.yml` `depguard` rules enforce both boundaries. Do not weaken them to land a change.
 
-Three paths are deliberately absent: no Postgres (so no migrations, no sqlc and no database integration tier), no event transport (Redis is used only for rate limiting, never for events), and no proxy or streaming route — the edge answers auth, ownership, onboarding and static assets only.
+Three paths are deliberately absent: no Postgres (so no migrations, no sqlc and no database integration tier), no event transport (Redis is used only for rate limiting, never for events), and no proxy or streaming route — the edge answers auth, organization, and static assets only.
 
 ## HTTP
 
 - Fiber v3 fronts the same `net/http` handlers this service ran before. Routing, status codes, headers and bodies are unchanged; `internal/infrastructure/httpapi/contract_test.go` holds the HTTP contract captured from the old `net/http` server, and its assertions were not edited for the migration.
-- `adaptor.HTTPHandler` keeps `http.ServeMux` semantics (405 `Allow`, 404 bodies, the `GET /` installer catch-all) instead of Fiber's router.
+- `adaptor.HTTPHandler` keeps `http.ServeMux` semantics (405 `Allow`, 404 bodies, the catch-all paths) instead of Fiber's router.
 - Timeouts: read 30s, write 30s, idle 60s. JSON bodies are capped at 64 KiB in the handlers; the Fiber `BodyLimit` (4 MiB) only bounds what the HTTP front buffers first, so keep it well above the handler cap.
 - Response framing (chunked vs `Content-Length`, `Date`) comes from the server, not the handlers, and is not part of the contract.
 
@@ -91,10 +91,6 @@ Agent routing: `openapi` / `orbit-api-gateway` in `handbook/cursor/agent-routing
 | `POST` | `/api/v1/staff/users/{user_id}/disable` | **Staff only.** Upstream `orbit-auth` StaffUserService DisableUser (`reason` in the body, sent as `x-staff-reason-bin`); revokes the account's refresh tokens; answers the account as it is afterwards (a follow-up GetUser); same gate and budget |
 | `POST` | `/api/v1/staff/users/{user_id}/enable` | **Staff only.** Upstream `orbit-auth` StaffUserService EnableUser (`reason` in the body); answers the account as it is afterwards; same gate and budget |
 | `GET` | `/api/v1/staff/audit-events` | **Staff only.** Upstream `orbit-auth` StaffUserService ListAuditEvents (`org_id` or `user_id`, at least one, else 400; `page_token`, `page_size`); 200 `{events, next_page_token}`; same gate and budget |
-| `POST` | `/api/v1/system/ownership/challenge` | In-memory 6-digit OTP (10m TTL). **Does not send email.** Alias: `/api/v1/admin/challenge` |
-| `POST` | `/api/v1/system/ownership/verify` | Verify in-memory code; fingerprint is not a signing secret. Alias: `/api/v1/admin/verify` |
-| `POST` | `/api/v1/dev/onboard/claim` | Workstation onboarding claim (aliases: `/api/v1/onboard/claim`, `/v1/onboard/claim`; supports `Idempotency-Key` header) |
-| `GET` | `/` | Canonical installer script (`text/x-shellscript`) |
 | `GET` | `/api/v1/openapi/gateway.yaml` | OpenAPI 3.1 specification schema |
 | `GET` | `/api/v1/openapi/manifest.json` | API gateway discovery manifest |
 | `GET` | `/healthz`, `/readyz` | Liveness & readiness on dedicated health port `10014` (`HEALTH_PORT`) |
@@ -127,7 +123,6 @@ database integration tests, so there is no release-check tier and no
 ## Storage and events
 
 - No Postgres, no migrations, no SQL and no `docs/migrations.md`: nothing in this service persists beyond the process.
-- Ownership challenges and onboarding claims live in `internal/infrastructure/memory` behind `domain.ChallengeStore` and `domain.ClaimCache`; both are lost on restart, exactly as before.
 - No events. The service publishes and consumes nothing; do not wire `messagebus.Bus` without an ADR change.
 
 <!-- manova:conventions v1 — generated from manovaspace/ci conventions/core.md; edit it there -->

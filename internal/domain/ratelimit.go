@@ -29,12 +29,6 @@ const (
 	ClassAuthOTPVerify       = "auth_otp_verify"
 	ClassAuthPassword        = "auth_password"
 	ClassAuthRefresh         = "auth_refresh"
-	ClassOwnershipChallenge  = "system_ownership_challenge"
-	ClassOwnershipVerify     = "system_ownership_verify"
-	ClassDevOnboardClaim     = "dev_onboard_claim"
-	ClassAdminChallenge      = "admin_challenge"
-	ClassAdminVerify         = "admin_verify"
-	ClassOnboardClaim        = "onboard_claim"
 	identifierKeyPrefix      = "rl:" + ClassAuthOTPRequest + ":id:"
 	clientKeyPrefix          = "rl:"
 	authClassOTPRequestLimit = 5

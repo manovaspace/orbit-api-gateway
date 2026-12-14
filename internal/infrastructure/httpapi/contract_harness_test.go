@@ -32,7 +32,6 @@ import (
 	"github.com/manovaspace/orbit-api-gateway/internal/domain"
 	"github.com/manovaspace/orbit-api-gateway/internal/infrastructure/assets"
 	authclient "github.com/manovaspace/orbit-api-gateway/internal/infrastructure/auth"
-	"github.com/manovaspace/orbit-api-gateway/internal/infrastructure/memory"
 	"github.com/manovaspace/orbit-api-gateway/internal/infrastructure/ratelimit"
 )
 
@@ -75,17 +74,15 @@ func newContractEnvWith(t *testing.T, cfg contractConfig, withJWKS bool) *contra
 	}
 
 	svc := application.NewService(application.Deps{
-		Auth:       client,
-		Orgs:       client,
-		OAuth:      client,
-		Signup:     client,
-		Flags:      fixedFlags{},
-		Limiter:    limiter,
-		Clock:      fixedClock{},
-		Codes:      fixedCodes{},
-		Challenges: memory.NewChallenges(),
-		Claims:     memory.NewClaims(),
-		Assets:     assets.New("openapi"),
+		Auth:    client,
+		Orgs:    client,
+		OAuth:   client,
+		Signup:  client,
+		Flags:   fixedFlags{},
+		Limiter: limiter,
+		Clock:   fixedClock{},
+		Codes:   fixedCodes{},
+		Assets:  assets.New("openapi"),
 	})
 	srv := New(svc, Options{
 		TrustProxy:     cfg.trustProxy,
@@ -131,9 +128,8 @@ func serveOnLoopback(t *testing.T, srv *Server) string {
 	return "http://" + listener.Addr().String()
 }
 
-// fixedClock and fixedCodes keep the ownership fingerprint and challenge body
-// deterministic. The server-side success path is pinned by
-// TestOwnershipVerifySuccessThroughTheServer.
+// fixedClock and fixedCodes keep audit timestamps and generated IDs
+// deterministic in contract tests.
 type fixedClock struct{}
 
 func (fixedClock) Now() time.Time {

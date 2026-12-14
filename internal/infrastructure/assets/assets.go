@@ -1,15 +1,11 @@
-// Package assets serves the edge's static documents: the embedded installer and
-// the committed OpenAPI artifacts read from disk.
+// Package assets serves the edge's static documents: the committed
+// OpenAPI artifacts read from disk.
 package assets
 
 import (
-	_ "embed"
 	"os"
 	"path/filepath"
 )
-
-//go:embed install.sh
-var installScript []byte
 
 // Files reads the OpenAPI artifacts from a directory at request time, exactly
 // as the edge did before the refactor: a missing file is a 404, not a startup
@@ -23,9 +19,6 @@ type Files struct {
 func New(root string) *Files {
 	return &Files{root: root}
 }
-
-// InstallScript returns the canonical installer.
-func (f *Files) InstallScript() []byte { return installScript }
 
 // OpenAPISpec returns the committed OpenAPI artifact.
 func (f *Files) OpenAPISpec() ([]byte, error) {

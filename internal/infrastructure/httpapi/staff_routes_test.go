@@ -248,11 +248,10 @@ func TestStaffRoutesAbsentWithoutConfiguration(t *testing.T) {
 			if get.Status != http.StatusNotFound {
 				t.Fatalf("GET status = %d, want 404", get.Status)
 			}
-			// An unregistered POST path answers 405 from the mux, as every unregistered
-			// POST path does: the GET catch-all makes the path known with GET only.
+			// An unregistered POST path answers 404 from the mux.
 			post := env.do(t, http.MethodPost, "/api/v1/staff/orgs", srProvisionOK, token, nil)
-			if post.Status != http.StatusMethodNotAllowed {
-				t.Fatalf("POST status = %d, want 405 from the mux", post.Status)
+			if post.Status != http.StatusNotFound {
+				t.Fatalf("POST status = %d, want 404", post.Status)
 			}
 			if stub.callCount() != 0 {
 				t.Fatalf("upstream calls = %d, want 0", stub.callCount())
