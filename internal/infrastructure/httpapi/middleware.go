@@ -424,7 +424,7 @@ func (a *TokenAuth) parseToken(tokenString string) (jwt.MapClaims, bool) {
 				return nil, fmt.Errorf("unexpected alg")
 			}
 			return []byte(sec), nil
-		}, jwt.WithValidMethods([]string{"HS256"}))
+		}, jwt.WithValidMethods([]string{"HS256"}), jwt.WithExpirationRequired())
 		if err == nil && token.Valid {
 			return c, true
 		}

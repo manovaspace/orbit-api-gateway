@@ -128,6 +128,7 @@ func TestTokenAuthDualJWT(t *testing.T) {
 	}
 	valid := sign(jwt.MapClaims{"sub": "jwt-user-456", "exp": time.Now().Add(time.Hour).Unix()}, secret)
 	expired := sign(jwt.MapClaims{"sub": "jwt-user-456", "exp": time.Now().Add(-time.Hour).Unix()}, secret)
+	missingExp := sign(jwt.MapClaims{"sub": "jwt-user-456"}, secret)
 	wrongKey := sign(jwt.MapClaims{"sub": "jwt-user-456", "exp": time.Now().Add(time.Hour).Unix()}, []byte("wrong-key"))
 
 	tests := []struct {
@@ -140,6 +141,7 @@ func TestTokenAuthDualJWT(t *testing.T) {
 		{"missing header", "", false, http.StatusUnauthorized},
 		{"missing bearer prefix", valid, true, http.StatusUnauthorized},
 		{"expired jwt", "Bearer " + expired, true, http.StatusUnauthorized},
+		{"missing exp", "Bearer " + missingExp, true, http.StatusUnauthorized},
 		{"wrong key", "Bearer " + wrongKey, true, http.StatusUnauthorized},
 		{"malformed jwt", "Bearer malformed.jwt", true, http.StatusUnauthorized},
 	}
@@ -180,6 +182,7 @@ func TestTokenAuthJWTOnly(t *testing.T) {
 	}
 	valid := sign(jwt.MapClaims{"sub": "user-123", "exp": time.Now().Add(time.Hour).Unix()}, secret)
 	expired := sign(jwt.MapClaims{"sub": "user-123", "exp": time.Now().Add(-time.Hour).Unix()}, secret)
+	missingExp := sign(jwt.MapClaims{"sub": "user-123"}, secret)
 	wrongKey := sign(jwt.MapClaims{"sub": "user-123", "exp": time.Now().Add(time.Hour).Unix()}, []byte("wrong"))
 
 	tests := []struct {
@@ -193,6 +196,7 @@ func TestTokenAuthJWTOnly(t *testing.T) {
 		{"missing bearer prefix", valid, true, http.StatusUnauthorized},
 		{"basic auth", "Basic " + valid, true, http.StatusUnauthorized},
 		{"expired token", "Bearer " + expired, true, http.StatusUnauthorized},
+		{"missing exp", "Bearer " + missingExp, true, http.StatusUnauthorized},
 		{"wrong key", "Bearer " + wrongKey, true, http.StatusUnauthorized},
 		{"malformed token", "Bearer invalid.jwt.token", true, http.StatusUnauthorized},
 		{"non-jwt string", "Bearer not_a_jwt_at_all", true, http.StatusUnauthorized},

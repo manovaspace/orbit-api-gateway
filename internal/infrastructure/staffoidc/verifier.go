@@ -14,6 +14,7 @@ import (
 	"io"
 	"math/big"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -115,6 +116,9 @@ func New(cfg Config) (*Verifier, error) {
 	if jwksURL == "" {
 		jwksURL = strings.TrimSuffix(issuer, "/") + "/protocol/openid-connect/certs"
 	}
+	if err := validateJWKSURL(jwksURL); err != nil {
+		return nil, err
+	}
 	allowed := make(map[string]struct{}, len(cfg.AllowedGroups))
 	for _, group := range cfg.AllowedGroups {
 		if name := normalizeGroup(group); name != "" {
@@ -123,7 +127,12 @@ func New(cfg Config) (*Verifier, error) {
 	}
 	client := cfg.HTTPClient
 	if client == nil {
-		client = &http.Client{Timeout: defaultHTTPTimeout}
+		client = &http.Client{
+			Timeout: defaultHTTPTimeout,
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		}
 	}
 	ttl := cfg.CacheTTL
 	if ttl <= 0 {
@@ -286,9 +295,33 @@ func (v *Verifier) fetchJWKS(ctx context.Context) (map[string]*rsa.PublicKey, er
 	return keys, nil
 }
 
+func validateJWKSURL(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" {
+		return errors.New("staffoidc: invalid jwks url")
+	}
+	switch u.Scheme {
+	case "https":
+		return nil
+	case "http":
+		switch strings.ToLower(u.Hostname()) {
+		case "localhost", "127.0.0.1", "::1":
+			return nil
+		default:
+			return errors.New("staffoidc: jwks url must use https")
+		}
+	default:
+		return errors.New("staffoidc: jwks url must use https")
+	}
+}
+
 func rsaKey(k jwk) (*rsa.PublicKey, bool) {
 	nb, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(k.N, "="))
 	if err != nil || len(nb) == 0 {
+		return nil, false
+	}
+	n := new(big.Int).SetBytes(nb)
+	if n.BitLen() < 2048 {
 		return nil, false
 	}
 	eb, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(k.E, "="))
@@ -296,10 +329,10 @@ func rsaKey(k jwk) (*rsa.PublicKey, bool) {
 		return nil, false
 	}
 	e := new(big.Int).SetBytes(eb)
-	if !e.IsInt64() || e.Int64() < 3 {
+	if !e.IsInt64() || e.Int64() < 3 || e.Int64()%2 != 1 {
 		return nil, false
 	}
-	return &rsa.PublicKey{N: new(big.Int).SetBytes(nb), E: int(e.Int64())}, true
+	return &rsa.PublicKey{N: n, E: int(e.Int64())}, true
 }
 
 // audienceMatches reports whether the token's azp or one of its aud entries is one

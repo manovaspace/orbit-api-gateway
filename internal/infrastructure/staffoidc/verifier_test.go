@@ -131,3 +131,133 @@ func TestAudienceRequiresAtLeastOneValue(t *testing.T) {
 		}
 	}
 }
+
+func TestNewJWKSURLValidation(t *testing.T) {
+	for _, u := range []string{
+		"http://identity.internal.manova.space/certs",
+		"http://10.0.0.5:8080/certs",
+		"ftp://identity.test/certs",
+		"/relative/certs",
+		"https:///certs",
+	} {
+		if _, err := New(Config{
+			Issuer:    testIssuer,
+			Audiences: []string{"falak-console"},
+			JWKSURL:   u,
+		}); err == nil {
+			t.Fatalf("New accepted JWKSURL %q", u)
+		}
+	}
+
+	for _, u := range []string{
+		"https://identity.internal.manova.space/certs",
+		"http://localhost:8080/certs",
+		"http://127.0.0.1:8080/certs",
+		"http://[::1]:8080/certs",
+	} {
+		if _, err := New(Config{
+			Issuer:    testIssuer,
+			Audiences: []string{"falak-console"},
+			JWKSURL:   u,
+		}); err != nil {
+			t.Fatalf("New rejected valid JWKSURL %q: %v", u, err)
+		}
+	}
+}
+
+func TestVerifyRejectsWeakRSAKey(t *testing.T) {
+	weakKey, err := rsa.GenerateKey(rand.Reader, 1024)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, _ := json.Marshal(map[string]any{"keys": []map[string]string{{
+		"kty": "RSA", "use": "sig", "alg": "RS256", "kid": "weak-1",
+		"n": base64.RawURLEncoding.EncodeToString(weakKey.N.Bytes()),
+		"e": base64.RawURLEncoding.EncodeToString(big.NewInt(int64(weakKey.E)).Bytes()),
+	}}})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(doc)
+	}))
+	t.Cleanup(srv.Close)
+
+	now := time.Now()
+	v, err := New(Config{
+		Issuer:        testIssuer,
+		Audiences:     []string{"falak-console"},
+		AllowedGroups: []string{"dev"},
+		JWKSURL:       srv.URL,
+		Clock:         fixedClock{now: now},
+	})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	claims := jwt.MapClaims{
+		"iss":    testIssuer,
+		"sub":    "user-1",
+		"aud":    "falak-console",
+		"groups": []string{"dev"},
+		"iat":    now.Unix(),
+		"exp":    now.Add(5 * time.Minute).Unix(),
+	}
+	tok := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)
+	tok.Header["kid"] = "weak-1"
+	signed, err := tok.SignedString(weakKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := v.Verify(context.Background(), signed); err == nil {
+		t.Fatal("Verify accepted 1024-bit RSA key")
+	}
+}
+
+func TestRSAKeyRejectsEvenExponent(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	k := jwk{
+		Kty: "RSA",
+		Kid: "even-e",
+		N:   base64.RawURLEncoding.EncodeToString(key.N.Bytes()),
+		E:   base64.RawURLEncoding.EncodeToString(big.NewInt(4).Bytes()),
+	}
+	if _, ok := rsaKey(k); ok {
+		t.Fatal("rsaKey accepted even exponent")
+	}
+}
+
+func TestVerifyRejectsJWKSRedirect(t *testing.T) {
+	env := newAudienceEnv(t)
+	redirected := false
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		redirected = true
+		http.Error(w, "should not follow redirect", http.StatusOK)
+	}))
+	t.Cleanup(target.Close)
+
+	redirector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL, http.StatusFound)
+	}))
+	t.Cleanup(redirector.Close)
+
+	v, err := New(Config{
+		Issuer:        testIssuer,
+		Audiences:     []string{"falak-console"},
+		AllowedGroups: []string{"dev"},
+		JWKSURL:       redirector.URL,
+		Clock:         fixedClock{now: env.now},
+	})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+
+	tok := env.token(t, "falak-console", "")
+	if _, err := v.Verify(context.Background(), tok); err == nil {
+		t.Fatal("Verify accepted token through HTTP 302 redirect on JWKSURL")
+	}
+	if redirected {
+		t.Fatal("HTTP client followed 302 redirect on JWKSURL")
+	}
+}
