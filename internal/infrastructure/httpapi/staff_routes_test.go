@@ -37,14 +37,72 @@ const (
 type srStub struct {
 	authv1.UnimplementedStaffOrgServiceServer
 
-	mu        sync.Mutex
-	err       error
-	empty     bool
-	calls     int
-	md        metadata.MD
-	provision *authv1.ProvisionOrganizationRequest
-	getOrgID  string
-	reinvite  *authv1.ReinviteOwnerRequest
+	mu         sync.Mutex
+	err        error
+	empty      bool
+	calls      int
+	md         metadata.MD
+	provision  *authv1.ProvisionOrganizationRequest
+	list       *authv1.ListOrganizationsRequest
+	getOrgID   string
+	suspend    *authv1.SuspendOrganizationRequest
+	reactivate *authv1.ReactivateOrganizationRequest
+	setSlug    *authv1.SetOrganizationSlugRequest
+	reinvite   *authv1.ReinviteOwnerRequest
+}
+
+func (s *srStub) ListOrganizations(ctx context.Context, in *authv1.ListOrganizationsRequest) (*authv1.ListOrganizationsResponse, error) {
+	if err := s.record(ctx); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	s.list = in
+	s.mu.Unlock()
+	return &authv1.ListOrganizationsResponse{
+		Organizations: []*authv1.StaffOrganization{
+			{Id: srOrgID, Name: "Acme", Slug: "acme", Status: "active", CreatedAt: "2026-11-22T10:00:00Z", MemberCount: 2, OwnerUserIds: []string{"user-1"}},
+		},
+		NextPageToken: "next-cursor",
+	}, nil
+}
+
+func (s *srStub) SuspendOrganization(ctx context.Context, in *authv1.SuspendOrganizationRequest) (*authv1.SuspendOrganizationResponse, error) {
+	if err := s.record(ctx); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	s.suspend = in
+	s.mu.Unlock()
+	return &authv1.SuspendOrganizationResponse{
+		Organization: &authv1.StaffOrganization{
+			Id: in.GetOrgId(), Name: "Acme", Slug: "acme", Status: "suspended",
+			SuspendedAt: "2026-12-01T10:00:00Z", SuspendedReason: srReason,
+		},
+	}, nil
+}
+
+func (s *srStub) ReactivateOrganization(ctx context.Context, in *authv1.ReactivateOrganizationRequest) (*authv1.ReactivateOrganizationResponse, error) {
+	if err := s.record(ctx); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	s.reactivate = in
+	s.mu.Unlock()
+	return &authv1.ReactivateOrganizationResponse{
+		Organization: &authv1.StaffOrganization{Id: in.GetOrgId(), Name: "Acme", Slug: "acme", Status: "active"},
+	}, nil
+}
+
+func (s *srStub) SetOrganizationSlug(ctx context.Context, in *authv1.SetOrganizationSlugRequest) (*authv1.SetOrganizationSlugResponse, error) {
+	if err := s.record(ctx); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	s.setSlug = in
+	s.mu.Unlock()
+	return &authv1.SetOrganizationSlugResponse{
+		Organization: &authv1.StaffOrganization{Id: in.GetOrgId(), Name: "Acme", Slug: in.GetSlug(), Status: "active"},
+	}, nil
 }
 
 func (s *srStub) record(ctx context.Context) error {
@@ -646,5 +704,79 @@ func TestStaffAcceptURLTooLongIs400BeforeUpstream(t *testing.T) {
 
 	if stub.callCount() != 0 {
 		t.Fatalf("overlong accept_url reached upstream %d times", stub.callCount())
+	}
+}
+
+func TestStaffListOrgs(t *testing.T) {
+	stub := &srStub{}
+	env := newStaffRouteEnv(t, true, true, stub)
+	token := env.staffToken(t, "user-1")
+
+	resp := env.do(t, http.MethodGet, "/api/v1/staff/orgs?q=acme&status=active&page_size=25&page_token=cur-1", "", token, nil)
+	if resp.Status != http.StatusOK {
+		t.Fatalf("status = %d (body %q)", resp.Status, resp.Body)
+	}
+	var got staffOrgPageJSON
+	if err := json.Unmarshal([]byte(resp.Body), &got); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if len(got.Organizations) != 1 || got.Organizations[0].ID != srOrgID || got.NextPageToken != "next-cursor" {
+		t.Fatalf("unexpected page: %+v", got)
+	}
+	stub.mu.Lock()
+	defer stub.mu.Unlock()
+	if stub.list.GetQuery() != "acme" || stub.list.GetStatus() != "active" || stub.list.GetPageSize() != 25 || stub.list.GetPageToken() != "cur-1" {
+		t.Fatalf("forwarded list req = %+v", stub.list)
+	}
+}
+
+func TestStaffSuspendReactivateAndSlug(t *testing.T) {
+	stub := &srStub{}
+	env := newStaffRouteEnv(t, true, true, stub)
+	token := env.staffToken(t, "user-1")
+
+	// Missing reason -> 400 before upstream.
+	expectError(t, env.do(t, http.MethodPost, "/api/v1/staff/orgs/"+srOrgID+"/suspend", `{"reason":"  "}`, token, nil), http.StatusBadRequest, "reason is required")
+	expectError(t, env.do(t, http.MethodPost, "/api/v1/staff/orgs/"+srOrgID+"/reactivate", `{}`, token, nil), http.StatusBadRequest, "reason is required")
+	expectError(t, env.do(t, http.MethodPut, "/api/v1/staff/orgs/"+srOrgID+"/slug", `{"slug":"","reason":"r"}`, token, nil), http.StatusBadRequest, "slug is required")
+	if stub.callCount() != 0 {
+		t.Fatalf("invalid requests reached upstream %d times", stub.callCount())
+	}
+
+	// Non-staff group token -> 403.
+	tenantResp := env.do(t, http.MethodPost, "/api/v1/staff/orgs/"+srOrgID+"/suspend", `{"reason":"r"}`, env.staffToken(t, "user-1", "viewer"), nil)
+	if tenantResp.Status != http.StatusForbidden {
+		t.Fatalf("hs256 staff token status = %d, want 403", tenantResp.Status)
+	}
+
+	// Suspend.
+	susp := env.do(t, http.MethodPost, "/api/v1/staff/orgs/"+srOrgID+"/suspend", `{"reason":"`+srReason+`"}`, token, nil)
+	if susp.Status != http.StatusOK {
+		t.Fatalf("suspend status = %d (body %q)", susp.Status, susp.Body)
+	}
+	var got staffOrganizationJSON
+	if err := json.Unmarshal([]byte(susp.Body), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != "suspended" || got.SuspendedReason != srReason {
+		t.Fatalf("suspend body = %+v", got)
+	}
+
+	// Reactivate.
+	react := env.do(t, http.MethodPost, "/api/v1/staff/orgs/"+srOrgID+"/reactivate", `{"reason":"`+srReason+`"}`, token, nil)
+	if react.Status != http.StatusOK {
+		t.Fatalf("reactivate status = %d (body %q)", react.Status, react.Body)
+	}
+
+	// Set slug.
+	slugResp := env.do(t, http.MethodPut, "/api/v1/staff/orgs/"+srOrgID+"/slug", `{"slug":" acme-new ","reason":"`+srReason+`"}`, token, nil)
+	if slugResp.Status != http.StatusOK {
+		t.Fatalf("slug status = %d (body %q)", slugResp.Status, slugResp.Body)
+	}
+	if err := json.Unmarshal([]byte(slugResp.Body), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Slug != "acme-new" {
+		t.Fatalf("slug = %q, want acme-new", got.Slug)
 	}
 }

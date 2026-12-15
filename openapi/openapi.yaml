@@ -2039,6 +2039,77 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelope"
   /api/v1/staff/orgs:
+    get:
+      operationId: staffOrgsList
+      summary: List organizations
+      description: >
+        Staff only. Searches organizations by name or slug and optional status,
+        paged by keyset cursor.
+      security:
+        - staffKeycloakBearer: []
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [active, suspended]
+        - name: page_size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+        - name: page_token
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: One page of organizations
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffOrgPage"
+        "400":
+          description: Invalid query parameters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "401":
+          description: Missing or invalid staff token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "403":
+          description: Not a Keycloak staff token with an allowed group
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "429":
+          description: Staff rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "502":
+          description: Upstream orbit-auth failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "503":
+          description: Staff service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
     post:
       operationId: staffOrgProvision
       summary: Provision an organization with one pending owner invitation
@@ -2148,6 +2219,237 @@ paths:
                 $ref: "#/components/schemas/ErrorEnvelope"
         "404":
           description: Organization not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "429":
+          description: Staff rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "502":
+          description: Upstream orbit-auth failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "503":
+          description: Staff service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /api/v1/staff/orgs/{org_id}/suspend:
+    post:
+      operationId: staffOrgSuspend
+      summary: Suspend an organization
+      description: >
+        Staff only. Suspends an active organization. `reason` is recorded with
+        the change.
+      security:
+        - staffKeycloakBearer: []
+      parameters:
+        - name: org_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StaffUserReasonRequest"
+      responses:
+        "200":
+          description: Suspended organization
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffOrganization"
+        "400":
+          description: Invalid JSON, invalid organization id, or missing or too long `reason`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "401":
+          description: Missing or invalid staff token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "403":
+          description: Not a Keycloak staff token with an allowed group
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "404":
+          description: Organization not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: Organization state conflict
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "429":
+          description: Staff rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "502":
+          description: Upstream orbit-auth failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "503":
+          description: Staff service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /api/v1/staff/orgs/{org_id}/reactivate:
+    post:
+      operationId: staffOrgReactivate
+      summary: Reactivate a suspended organization
+      description: >
+        Staff only. Reactivates a suspended organization. `reason` is recorded
+        with the change.
+      security:
+        - staffKeycloakBearer: []
+      parameters:
+        - name: org_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StaffUserReasonRequest"
+      responses:
+        "200":
+          description: Reactivated organization
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffOrganization"
+        "400":
+          description: Invalid JSON, invalid organization id, or missing or too long `reason`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "401":
+          description: Missing or invalid staff token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "403":
+          description: Not a Keycloak staff token with an allowed group
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "404":
+          description: Organization not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: Organization state conflict
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "429":
+          description: Staff rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "502":
+          description: Upstream orbit-auth failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "503":
+          description: Staff service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /api/v1/staff/orgs/{org_id}/slug:
+    put:
+      operationId: staffOrgSlugSet
+      summary: Change an organization's slug
+      description: >
+        Staff only. Sets an organization's slug. `reason` is recorded with the
+        change.
+      security:
+        - staffKeycloakBearer: []
+      parameters:
+        - name: org_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StaffOrgSlugRequest"
+      responses:
+        "200":
+          description: Updated organization
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffOrganization"
+        "400":
+          description: Invalid JSON, invalid organization id, invalid slug, or missing or too long `reason`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "401":
+          description: Missing or invalid staff token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "403":
+          description: Not a Keycloak staff token with an allowed group
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "404":
+          description: Organization not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: Slug is already taken
           content:
             application/json:
               schema:
@@ -2791,6 +3093,30 @@ components:
           items:
             type: string
           description: Owners whose membership is active.
+        suspended_at:
+          type: string
+          format: date-time
+        suspended_reason:
+          type: string
+    StaffOrgPage:
+      type: object
+      required: [organizations, next_page_token]
+      properties:
+        organizations:
+          type: array
+          items:
+            $ref: "#/components/schemas/StaffOrganization"
+        next_page_token:
+          type: string
+    StaffOrgSlugRequest:
+      type: object
+      required: [slug, reason]
+      properties:
+        slug:
+          type: string
+        reason:
+          type: string
+          maxLength: 500
     StaffInvite:
       type: object
       required: [id, role, expires_at]

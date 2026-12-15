@@ -546,7 +546,7 @@ func jsonHeaders() map[string]string {
 const (
 	// specDigest was re-pinned when the OAuth 2.1 metadata, token, revocation,
 	// and delegated connection routes were added to openapi/openapi.yaml.
-	specDigest     = "507d8a189f15fa7b7e5713488b6261cc90827433aca3d2446fb8fe2c91413a6a"
+	specDigest     = "7d03f2b8066aa1576aae9aab43392db4d20413e8d9f96a6396758be61b0579bb"
 	manifestDigest = "52d4ee360e6f9693c042a1f2e95b0155b8e68f51178d43cd3726a595cd2517a6"
 )
 

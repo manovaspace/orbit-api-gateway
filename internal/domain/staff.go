@@ -28,13 +28,31 @@ type StaffActor struct {
 
 // StaffOrganization is an organization as staff see it.
 type StaffOrganization struct {
-	ID           string
-	Name         string
-	Slug         string
-	Status       string
-	CreatedAt    string
-	MemberCount  int64
-	OwnerUserIDs []string
+	ID              string
+	Name            string
+	Slug            string
+	Status          string
+	CreatedAt       string
+	MemberCount     int64
+	OwnerUserIDs    []string
+	SuspendedAt     string
+	SuspendedReason string
+}
+
+// StaffOrgListRequest pages through organizations. Zero PageSize means the
+// upstream default.
+type StaffOrgListRequest struct {
+	Query     string
+	Status    string
+	PageToken string
+	PageSize  int32
+}
+
+// StaffOrgPage is one page of organizations. NextPageToken is empty on the last
+// page.
+type StaffOrgPage struct {
+	Organizations []StaffOrganization
+	NextPageToken string
 }
 
 // StaffMember is one membership of a staff-viewed organization.
@@ -102,8 +120,12 @@ type StaffOwnerInvite struct {
 // call carries the service token configured on the edge, the actor's subject and,
 // for writes, the actor's reason.
 type StaffOrgService interface {
+	ListOrganizations(ctx context.Context, actor StaffActor, in StaffOrgListRequest) (StaffOrgPage, error)
 	ProvisionOrganization(ctx context.Context, actor StaffActor, in StaffProvisionRequest) (StaffProvisioned, error)
 	GetOrganization(ctx context.Context, actor StaffActor, orgID string) (StaffOrgDetail, error)
+	SuspendOrganization(ctx context.Context, actor StaffActor, orgID string) (StaffOrganization, error)
+	ReactivateOrganization(ctx context.Context, actor StaffActor, orgID string) (StaffOrganization, error)
+	SetOrganizationSlug(ctx context.Context, actor StaffActor, orgID, slug string) (StaffOrganization, error)
 	ReinviteOwner(ctx context.Context, actor StaffActor, in StaffOwnerInviteRequest) (StaffOwnerInvite, error)
 }
 
