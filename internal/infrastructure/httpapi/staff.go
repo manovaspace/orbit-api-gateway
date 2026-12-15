@@ -1,7 +1,9 @@
 package httpapi
 
 import (
+	"context"
 	"net/http"
+	"strings"
 
 	"github.com/manovaspace/orbit-api-gateway/internal/domain"
 )
@@ -10,9 +12,12 @@ import (
 // and take a Keycloak staff token only; the staff reason travels in the JSON body
 // of each write.
 const (
-	routeStaffOrgs         = "/api/v1/staff/orgs"
-	routeStaffOrg          = "/api/v1/staff/orgs/{org_id}"
-	routeStaffOwnerInvites = "/api/v1/staff/orgs/{org_id}/owner-invites"
+	routeStaffOrgs          = "/api/v1/staff/orgs"
+	routeStaffOrg           = "/api/v1/staff/orgs/{org_id}"
+	routeStaffOrgSuspend    = "/api/v1/staff/orgs/{org_id}/suspend"
+	routeStaffOrgReactivate = "/api/v1/staff/orgs/{org_id}/reactivate"
+	routeStaffOrgSlug       = "/api/v1/staff/orgs/{org_id}/slug"
+	routeStaffOwnerInvites  = "/api/v1/staff/orgs/{org_id}/owner-invites"
 )
 
 type staffProvisionBody struct {
@@ -32,14 +37,26 @@ type staffOwnerInviteBody struct {
 	Reason     string `json:"reason"`
 }
 
+type staffSetSlugBody struct {
+	Slug   string `json:"slug"`
+	Reason string `json:"reason"`
+}
+
 type staffOrganizationJSON struct {
-	ID           string   `json:"id"`
-	Name         string   `json:"name"`
-	Slug         string   `json:"slug"`
-	Status       string   `json:"status"`
-	CreatedAt    string   `json:"created_at"`
-	MemberCount  int64    `json:"member_count"`
-	OwnerUserIDs []string `json:"owner_user_ids"`
+	ID              string   `json:"id"`
+	Name            string   `json:"name"`
+	Slug            string   `json:"slug"`
+	Status          string   `json:"status"`
+	CreatedAt       string   `json:"created_at"`
+	MemberCount     int64    `json:"member_count"`
+	OwnerUserIDs    []string `json:"owner_user_ids"`
+	SuspendedAt     string   `json:"suspended_at,omitempty"`
+	SuspendedReason string   `json:"suspended_reason,omitempty"`
+}
+
+type staffOrgPageJSON struct {
+	Organizations []staffOrganizationJSON `json:"organizations"`
+	NextPageToken string                  `json:"next_page_token"`
 }
 
 type staffInviteJSON struct {
@@ -82,8 +99,12 @@ type staffOwnerInviteJSON struct {
 // them only when the staff OIDC verifier and the staff service token are both
 // configured; otherwise the paths do not exist.
 func (h *handlers) registerStaffRoutes(mux *http.ServeMux, ta *TokenAuth) {
+	mux.Handle("GET "+routeStaffOrgs, h.staffRoute(ta, routeStaffOrgs, h.staffListOrgs))
 	mux.Handle("POST "+routeStaffOrgs, h.staffRoute(ta, routeStaffOrgs, h.staffProvisionOrg))
 	mux.Handle("GET "+routeStaffOrg, h.staffRoute(ta, routeStaffOrg, h.staffGetOrg))
+	mux.Handle("POST "+routeStaffOrgSuspend, h.staffRoute(ta, routeStaffOrgSuspend, h.staffSuspendOrg))
+	mux.Handle("POST "+routeStaffOrgReactivate, h.staffRoute(ta, routeStaffOrgReactivate, h.staffReactivateOrg))
+	mux.Handle("PUT "+routeStaffOrgSlug, h.staffRoute(ta, routeStaffOrgSlug, h.staffSetOrgSlug))
 	mux.Handle("POST "+routeStaffOwnerInvites, h.staffRoute(ta, routeStaffOwnerInvites, h.staffReinviteOwner))
 }
 
@@ -170,19 +191,82 @@ func (h *handlers) staffReinviteOwner(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, staffOwnerInviteJSON{Invite: staffInviteJSONFrom(created.Invite), Token: created.Token})
 }
 
+func (h *handlers) staffListOrgs(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	pageSize, ok := parsePageSize(w, query.Get("page_size"))
+	if !ok {
+		return
+	}
+	page, err := h.svc.ListStaffOrgs(r.Context(), StaffSubjectFromContext(r.Context()), domain.StaffOrgListRequest{
+		Query:     strings.TrimSpace(query.Get("q")),
+		Status:    strings.TrimSpace(query.Get("status")),
+		PageToken: strings.TrimSpace(query.Get("page_token")),
+		PageSize:  pageSize,
+	})
+	if err != nil {
+		writeAppError(w, err)
+		return
+	}
+	orgs := make([]staffOrganizationJSON, 0, len(page.Organizations))
+	for _, org := range page.Organizations {
+		orgs = append(orgs, staffOrganizationJSONFrom(org))
+	}
+	writeJSON(w, http.StatusOK, staffOrgPageJSON{Organizations: orgs, NextPageToken: page.NextPageToken})
+}
+
+func (h *handlers) staffSuspendOrg(w http.ResponseWriter, r *http.Request) {
+	h.staffChangeOrgStatus(w, r, h.svc.SuspendStaffOrg)
+}
+
+func (h *handlers) staffReactivateOrg(w http.ResponseWriter, r *http.Request) {
+	h.staffChangeOrgStatus(w, r, h.svc.ReactivateStaffOrg)
+}
+
+func (h *handlers) staffChangeOrgStatus(
+	w http.ResponseWriter,
+	r *http.Request,
+	fn func(context.Context, domain.StaffActor, string) (domain.StaffOrganization, error),
+) {
+	var body staffReasonBody
+	if !decodeJSONBody(w, r, &body) {
+		return
+	}
+	org, err := fn(r.Context(), staffActor(r, body.Reason), r.PathValue("org_id"))
+	if err != nil {
+		writeAppError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, staffOrganizationJSONFrom(org))
+}
+
+func (h *handlers) staffSetOrgSlug(w http.ResponseWriter, r *http.Request) {
+	var body staffSetSlugBody
+	if !decodeJSONBody(w, r, &body) {
+		return
+	}
+	org, err := h.svc.SetStaffOrgSlug(r.Context(), staffActor(r, body.Reason), r.PathValue("org_id"), body.Slug)
+	if err != nil {
+		writeAppError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, staffOrganizationJSONFrom(org))
+}
+
 func staffOrganizationJSONFrom(org domain.StaffOrganization) staffOrganizationJSON {
 	owners := org.OwnerUserIDs
 	if owners == nil {
 		owners = []string{}
 	}
 	return staffOrganizationJSON{
-		ID:           org.ID,
-		Name:         org.Name,
-		Slug:         org.Slug,
-		Status:       org.Status,
-		CreatedAt:    org.CreatedAt,
-		MemberCount:  org.MemberCount,
-		OwnerUserIDs: owners,
+		ID:              org.ID,
+		Name:            org.Name,
+		Slug:            org.Slug,
+		Status:          org.Status,
+		CreatedAt:       org.CreatedAt,
+		MemberCount:     org.MemberCount,
+		OwnerUserIDs:    owners,
+		SuspendedAt:     org.SuspendedAt,
+		SuspendedReason: org.SuspendedReason,
 	}
 }
 

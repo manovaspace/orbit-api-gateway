@@ -19,6 +19,24 @@ const (
 	staffReasonKey       = "x-staff-reason-bin"
 )
 
+// ListOrganizations pages through organizations.
+func (c *Client) ListOrganizations(ctx context.Context, actor domain.StaffActor, in domain.StaffOrgListRequest) (domain.StaffOrgPage, error) {
+	resp, err := c.staff.ListOrganizations(c.staffContext(ctx, actor, false), &authv1.ListOrganizationsRequest{
+		Query:     in.Query,
+		Status:    in.Status,
+		PageSize:  in.PageSize,
+		PageToken: in.PageToken,
+	})
+	if err != nil {
+		return domain.StaffOrgPage{}, staffUpstreamError(err)
+	}
+	orgs := make([]domain.StaffOrganization, 0, len(resp.GetOrganizations()))
+	for _, org := range resp.GetOrganizations() {
+		orgs = append(orgs, staffOrganization(org))
+	}
+	return domain.StaffOrgPage{Organizations: orgs, NextPageToken: resp.GetNextPageToken()}, nil
+}
+
 // ProvisionOrganization creates an organization with one pending owner invitation.
 func (c *Client) ProvisionOrganization(ctx context.Context, actor domain.StaffActor, in domain.StaffProvisionRequest) (domain.StaffProvisioned, error) {
 	resp, err := c.staff.ProvisionOrganization(c.staffContext(ctx, actor, true), &authv1.ProvisionOrganizationRequest{
@@ -58,6 +76,33 @@ func (c *Client) GetOrganization(ctx context.Context, actor domain.StaffActor, o
 		detail.PendingInvites = append(detail.PendingInvites, staffInvite(invite))
 	}
 	return detail, nil
+}
+
+// SuspendOrganization suspends an active organization.
+func (c *Client) SuspendOrganization(ctx context.Context, actor domain.StaffActor, orgID string) (domain.StaffOrganization, error) {
+	resp, err := c.staff.SuspendOrganization(c.staffContext(ctx, actor, true), &authv1.SuspendOrganizationRequest{OrgId: orgID})
+	if err != nil {
+		return domain.StaffOrganization{}, staffUpstreamError(err)
+	}
+	return staffOrganization(resp.GetOrganization()), nil
+}
+
+// ReactivateOrganization reactivates a suspended organization.
+func (c *Client) ReactivateOrganization(ctx context.Context, actor domain.StaffActor, orgID string) (domain.StaffOrganization, error) {
+	resp, err := c.staff.ReactivateOrganization(c.staffContext(ctx, actor, true), &authv1.ReactivateOrganizationRequest{OrgId: orgID})
+	if err != nil {
+		return domain.StaffOrganization{}, staffUpstreamError(err)
+	}
+	return staffOrganization(resp.GetOrganization()), nil
+}
+
+// SetOrganizationSlug changes an organization's slug.
+func (c *Client) SetOrganizationSlug(ctx context.Context, actor domain.StaffActor, orgID, slug string) (domain.StaffOrganization, error) {
+	resp, err := c.staff.SetOrganizationSlug(c.staffContext(ctx, actor, true), &authv1.SetOrganizationSlugRequest{OrgId: orgID, Slug: slug})
+	if err != nil {
+		return domain.StaffOrganization{}, staffUpstreamError(err)
+	}
+	return staffOrganization(resp.GetOrganization()), nil
 }
 
 // ReinviteOwner issues a new owner invitation. The raw token comes back only for a
@@ -108,13 +153,15 @@ func staffUpstreamError(err error) error {
 
 func staffOrganization(org *authv1.StaffOrganization) domain.StaffOrganization {
 	return domain.StaffOrganization{
-		ID:           org.GetId(),
-		Name:         org.GetName(),
-		Slug:         org.GetSlug(),
-		Status:       org.GetStatus(),
-		CreatedAt:    org.GetCreatedAt(),
-		MemberCount:  org.GetMemberCount(),
-		OwnerUserIDs: org.GetOwnerUserIds(),
+		ID:              org.GetId(),
+		Name:            org.GetName(),
+		Slug:            org.GetSlug(),
+		Status:          org.GetStatus(),
+		CreatedAt:       org.GetCreatedAt(),
+		MemberCount:     org.GetMemberCount(),
+		OwnerUserIDs:    org.GetOwnerUserIds(),
+		SuspendedAt:     org.GetSuspendedAt(),
+		SuspendedReason: org.GetSuspendedReason(),
 	}
 }
 

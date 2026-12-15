@@ -18,10 +18,49 @@ import (
 type staffStub struct {
 	authv1.UnimplementedStaffOrgServiceServer
 
-	mu        sync.Mutex
-	md        metadata.MD
-	provision *authv1.ProvisionOrganizationRequest
-	reinvite  *authv1.ReinviteOwnerRequest
+	mu         sync.Mutex
+	md         metadata.MD
+	list       *authv1.ListOrganizationsRequest
+	provision  *authv1.ProvisionOrganizationRequest
+	suspend    *authv1.SuspendOrganizationRequest
+	reactivate *authv1.ReactivateOrganizationRequest
+	setSlug    *authv1.SetOrganizationSlugRequest
+	reinvite   *authv1.ReinviteOwnerRequest
+}
+
+func (s *staffStub) ListOrganizations(ctx context.Context, in *authv1.ListOrganizationsRequest) (*authv1.ListOrganizationsResponse, error) {
+	md, _ := metadata.FromIncomingContext(ctx)
+	s.mu.Lock()
+	s.md, s.list = md, in
+	s.mu.Unlock()
+	return &authv1.ListOrganizationsResponse{
+		Organizations: []*authv1.StaffOrganization{{Id: "org-1", Name: "Acme", Slug: "acme", Status: "active"}},
+		NextPageToken: "next-1",
+	}, nil
+}
+
+func (s *staffStub) SuspendOrganization(ctx context.Context, in *authv1.SuspendOrganizationRequest) (*authv1.SuspendOrganizationResponse, error) {
+	md, _ := metadata.FromIncomingContext(ctx)
+	s.mu.Lock()
+	s.md, s.suspend = md, in
+	s.mu.Unlock()
+	return &authv1.SuspendOrganizationResponse{Organization: &authv1.StaffOrganization{Id: in.GetOrgId(), Status: "suspended"}}, nil
+}
+
+func (s *staffStub) ReactivateOrganization(ctx context.Context, in *authv1.ReactivateOrganizationRequest) (*authv1.ReactivateOrganizationResponse, error) {
+	md, _ := metadata.FromIncomingContext(ctx)
+	s.mu.Lock()
+	s.md, s.reactivate = md, in
+	s.mu.Unlock()
+	return &authv1.ReactivateOrganizationResponse{Organization: &authv1.StaffOrganization{Id: in.GetOrgId(), Status: "active"}}, nil
+}
+
+func (s *staffStub) SetOrganizationSlug(ctx context.Context, in *authv1.SetOrganizationSlugRequest) (*authv1.SetOrganizationSlugResponse, error) {
+	md, _ := metadata.FromIncomingContext(ctx)
+	s.mu.Lock()
+	s.md, s.setSlug = md, in
+	s.mu.Unlock()
+	return &authv1.SetOrganizationSlugResponse{Organization: &authv1.StaffOrganization{Id: in.GetOrgId(), Slug: in.GetSlug()}}, nil
 }
 
 func (s *staffStub) ProvisionOrganization(ctx context.Context, in *authv1.ProvisionOrganizationRequest) (*authv1.ProvisionOrganizationResponse, error) {
@@ -125,5 +164,39 @@ func TestStaffReadCarriesNoReason(t *testing.T) {
 	defer stub.mu.Unlock()
 	if got := stub.md.Get("x-staff-reason-bin"); len(got) != 0 {
 		t.Fatalf("a read carried a reason: %q", got)
+	}
+}
+
+func TestStaffOrgListSuspendReactivateAndSlug(t *testing.T) {
+	client, stub := dialStaffStub(t, "svc-token")
+	actor := domain.StaffActor{Subject: "keycloak:user-1", Reason: "ticket 99"}
+
+	page, err := client.ListOrganizations(context.Background(), domain.StaffActor{Subject: "keycloak:user-1"}, domain.StaffOrgListRequest{
+		Query: "acme", Status: "active", PageSize: 20, PageToken: "cur-0",
+	})
+	if err != nil {
+		t.Fatalf("ListOrganizations err = %v", err)
+	}
+	if len(page.Organizations) != 1 || page.NextPageToken != "next-1" {
+		t.Fatalf("unexpected page: %+v", page)
+	}
+	stub.mu.Lock()
+	if got := stub.md.Get("x-staff-reason-bin"); len(got) != 0 {
+		stub.mu.Unlock()
+		t.Fatalf("list carried a reason: %q", got)
+	}
+	stub.mu.Unlock()
+
+	org, err := client.SuspendOrganization(context.Background(), actor, "org-1")
+	if err != nil || org.Status != "suspended" {
+		t.Fatalf("SuspendOrganization = %+v, err = %v", org, err)
+	}
+	org, err = client.ReactivateOrganization(context.Background(), actor, "org-1")
+	if err != nil || org.Status != "active" {
+		t.Fatalf("ReactivateOrganization = %+v, err = %v", org, err)
+	}
+	org, err = client.SetOrganizationSlug(context.Background(), actor, "org-1", "acme-new")
+	if err != nil || org.Slug != "acme-new" {
+		t.Fatalf("SetOrganizationSlug = %+v, err = %v", org, err)
 	}
 }
