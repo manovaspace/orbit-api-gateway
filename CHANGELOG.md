@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.0](https://github.com/manovaspace/orbit-api-gateway/compare/v0.13.0...v0.14.0) (2026-12-18)
+
+
+### Features
+
+* **staff:** add list, suspend, reactivate, and slug routes for staff org admin ([#111](https://github.com/manovaspace/orbit-api-gateway/issues/111)) ([e5195a4](https://github.com/manovaspace/orbit-api-gateway/commit/e5195a4ff9a651f279e597655a334e72d0f9d221))
+
+
+### Bug Fixes
+
+* **auth:** require JWT expiration and harden JWKS validation ([#113](https://github.com/manovaspace/orbit-api-gateway/issues/113)) ([dfac06a](https://github.com/manovaspace/orbit-api-gateway/commit/dfac06ae6c1984dc6ef2baaf1e19842d18fe8b09))
+
 ## [0.13.0](https://github.com/manovaspace/orbit-api-gateway/compare/v0.12.0...v0.13.0) (2026-12-14)
 
 
